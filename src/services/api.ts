@@ -1,4 +1,4 @@
-const API_BASE_URL = 'https://univer-production.up.railway.app';
+import { API_BASE_URL } from './axiosInstance';
 
 export interface Vacancy {
   id?: number;

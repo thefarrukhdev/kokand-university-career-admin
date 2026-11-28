@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import axios from "axios";
+import { API_BASE_URL } from "@/services/axiosInstance";
 
 export interface AuthUser {
   email: string;
@@ -106,7 +107,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, []);
 
   const login = async (email: string, password: string) => {
-    const response = await axios.post("https://univer-production.up.railway.app/auth/login/admin", {
+    const response = await axios.post(`${API_BASE_URL}/auth/login/admin`, {
       email,
       password,
     });
