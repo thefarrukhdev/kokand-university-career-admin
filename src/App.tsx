@@ -1,11 +1,10 @@
 import { Toaster } from "@/components/ui/toaster";
-import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import { ProtectedRoute } from "./components/ProtectedRoute";
+import { AuthLoadingScreen, ProtectedRoute } from "./components/ProtectedRoute";
 import Dashboard from "./pages/Dashboard";
 import Vacancies from "./pages/Vacancies";
 import Subscriptions from "./pages/Subscriptions";
@@ -16,7 +15,12 @@ import NotFound from "./pages/NotFound";
 const queryClient = new QueryClient();
 
 function LoginRedirect() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading } = useAuth();
+
+  if (isLoading) {
+    return <AuthLoadingScreen />;
+  }
+
   return isAuthenticated ? <Navigate to="/" replace /> : <Login />;
 }
 
@@ -26,7 +30,6 @@ const App = () => (
       <AuthProvider>
         <TooltipProvider>
           <Toaster />
-          <Sonner />
           <BrowserRouter>
             <Routes>
               <Route path="/login" element={<LoginRedirect />} />
@@ -57,7 +60,7 @@ const App = () => (
               <Route
                 path="/admins"
                 element={
-                  <ProtectedRoute allowedRoles={["superadmin"]} requireSuperAdmin>
+                  <ProtectedRoute allowedRoles={["super_admin"]} requireSuperAdmin>
                     <Admins />
                   </ProtectedRoute>
                 }

@@ -7,33 +7,37 @@ interface ProtectedRouteProps {
   requireSuperAdmin?: boolean;
 }
 
+export function AuthLoadingScreen() {
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="flex flex-col items-center gap-3">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
+        <p className="text-sm text-muted-foreground animate-pulse">Yuklanmoqda...</p>
+      </div>
+    </div>
+  );
+}
+
 export function ProtectedRoute({
   children,
   allowedRoles,
   requireSuperAdmin,
 }: ProtectedRouteProps) {
-  const { isAuthenticated, isSuperAdmin, isLoading } = useAuth();
+  const { isAuthenticated, isSuperAdmin, isLoading, user } = useAuth();
 
   if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-10 w-10 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-sm text-muted-foreground animate-pulse">Yuklanmoqda...</p>
-        </div>
-      </div>
-    );
+    return <AuthLoadingScreen />;
   }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 
-  const needsSuperAdmin =
-    requireSuperAdmin ||
-    (allowedRoles && allowedRoles.some((r) => r.toLowerCase().includes("super")));
+  if (requireSuperAdmin && !isSuperAdmin) {
+    return <Navigate to="/" replace />;
+  }
 
-  if (needsSuperAdmin && !isSuperAdmin) {
+  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user?.role ?? "")) {
     return <Navigate to="/" replace />;
   }
 

@@ -12,12 +12,18 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { getApiErrorMessage } from "@/lib/error";
 
 const loginSchema = z.object({
-  email: z.string().email("Noto'g'ri elektron pochta manzili"),
+  email: z
+    .string()
+    .trim()
+    .email("Noto'g'ri elektron pochta manzili")
+    .max(255, "Email 255 belgidan oshmasligi kerak"),
   password: z
     .string()
-    .min(6, "Parol kamida 6 ta belgidan iborat bo'lishi kerak"),
+    .min(6, "Parol kamida 6 ta belgidan iborat bo'lishi kerak")
+    .max(128, "Parol 128 belgidan oshmasligi kerak"),
 });
 
 type LoginFormData = z.infer<typeof loginSchema>;
@@ -35,6 +41,7 @@ export default function Login() {
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
+    defaultValues: { email: "", password: "" },
   });
 
   const onSubmit = async (data: LoginFormData) => {
@@ -46,10 +53,17 @@ export default function Login() {
         description: "Tizimga muvaffaqiyatli kirdingiz",
       });
       navigate("/");
-    } catch {
+    } catch (error) {
       toast({
         title: "Kirishda xatolik",
-        description: "Elektron pochta yoki parol noto'g'ri. Iltimos, qaytadan tekshiring.",
+        description: getApiErrorMessage(
+          error,
+          "Elektron pochta yoki parol noto'g'ri. Iltimos, qaytadan tekshiring.",
+          {
+            unauthorizedMessage:
+              "Elektron pochta yoki parol noto'g'ri. Iltimos, qaytadan tekshiring.",
+          }
+        ),
         variant: "destructive",
       });
     } finally {
@@ -111,7 +125,7 @@ export default function Login() {
                   id="email"
                   type="email"
                   autoComplete="email"
-                  placeholder="admin@kokanduni.uz"
+                  placeholder="email@example.uz"
                   className="pl-10 h-10 bg-background/50 border-border/80 focus-visible:ring-primary focus-visible:border-primary text-sm rounded-lg"
                   {...register("email")}
                 />

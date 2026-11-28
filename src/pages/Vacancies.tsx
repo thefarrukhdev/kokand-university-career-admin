@@ -1,9 +1,14 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { vacancyService, Vacancy } from "@/services/vacancyService";
+import {
+  vacancyService,
+  Vacancy,
+  CreateVacancyPayload,
+} from "@/services/vacancyService";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
+import { QueryErrorState } from "@/components/QueryErrorState";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -35,6 +40,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
+import { getApiErrorMessage } from "@/lib/error";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
@@ -50,16 +56,49 @@ import {
   Eye,
   LayoutGrid,
   List,
+  MapPin,
+  Clock,
 } from "lucide-react";
 
 const ITEMS_PER_PAGE = 10;
 
 const vacancySchema = z.object({
-  title: z.string().min(3, "Sarlavha kamida 3 ta belgidan iborat bo'lishi kerak"),
-  description: z.string().min(5, "Tavsif kiritilishi shart"),
+  title: z
+    .string()
+    .trim()
+    .min(3, "Sarlavha kamida 3 ta belgidan iborat bo'lishi kerak")
+    .max(255, "Sarlavha 255 belgidan oshmasligi kerak"),
+  description: z
+    .string()
+    .trim()
+    .min(5, "Tavsif kamida 5 ta belgidan iborat bo'lishi kerak")
+    .max(10000, "Tavsif 10000 belgidan oshmasligi kerak"),
+  location: z
+    .string()
+    .trim()
+    .max(255, "Manzil 255 belgidan oshmasligi kerak")
+    .optional(),
+  experience: z
+    .string()
+    .trim()
+    .max(255, "Tajriba 255 belgidan oshmasligi kerak")
+    .optional(),
+  requirement: z
+    .string()
+    .trim()
+    .max(255, "Talablar 255 belgidan oshmasligi kerak")
+    .optional(),
 });
 
 type VacancyFormData = z.infer<typeof vacancySchema>;
+
+const EMPTY_FORM_VALUES: VacancyFormData = {
+  title: "",
+  description: "",
+  location: "",
+  experience: "",
+  requirement: "",
+};
 
 export default function Vacancies() {
   const { toast } = useToast();
@@ -73,8 +112,13 @@ export default function Vacancies() {
   const [deletingVacancy, setDeletingVacancy] = useState<Vacancy | null>(null);
   const [previewVacancy, setPreviewVacancy] = useState<Vacancy | null>(null);
 
-  // Vakansiyalarni yuklash
-  const { data: vacancies = [], isLoading } = useQuery({
+  const {
+    data: vacancies = [],
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useQuery({
     queryKey: ["vacancies"],
     queryFn: () => vacancyService.getVacancies(),
   });
@@ -83,33 +127,30 @@ export default function Vacancies() {
     register,
     handleSubmit,
     reset,
-    setValue,
     formState: { errors },
   } = useForm<VacancyFormData>({
     resolver: zodResolver(vacancySchema),
-    defaultValues: { title: "", description: "" },
+    defaultValues: EMPTY_FORM_VALUES,
   });
 
-  // Yaratish
   const createMutation = useMutation({
-    mutationFn: (data: VacancyFormData) =>
-      vacancyService.createVacancy(data as Omit<Vacancy, "id">),
+    mutationFn: (data: CreateVacancyPayload) => vacancyService.createVacancy(data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["vacancies"] });
       toast({ title: "Muvaffaqiyatli", description: "Yangi vakansiya yaratildi" });
       setIsDialogOpen(false);
-      reset();
+      setEditingVacancy(null);
+      reset(EMPTY_FORM_VALUES);
     },
-    onError: () => {
+    onError: (err) => {
       toast({
         title: "Xatolik",
-        description: "Vakansiya yaratishda xatolik yuz berdi",
+        description: getApiErrorMessage(err, "Vakansiya yaratishda xatolik yuz berdi"),
         variant: "destructive",
       });
     },
   });
 
-  // Yangilash
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<VacancyFormData> }) =>
       vacancyService.updateVacancy(id, data),
@@ -118,45 +159,66 @@ export default function Vacancies() {
       toast({ title: "Yangilandi", description: "Vakansiya muvaffaqiyatli yangilandi" });
       setIsDialogOpen(false);
       setEditingVacancy(null);
-      reset();
+      reset(EMPTY_FORM_VALUES);
     },
-    onError: () => {
+    onError: (err) => {
       toast({
         title: "Xatolik",
-        description: "Vakansiyani yangilashda xatolik yuz berdi",
+        description: getApiErrorMessage(err, "Vakansiyani yangilashda xatolik yuz berdi"),
         variant: "destructive",
       });
     },
   });
 
-  // O'chirish
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => vacancyService.deleteVacancy(id),
-    onSuccess: () => {
+    mutationFn: ({ id }: { id: string; title: string }) =>
+      vacancyService.deleteVacancy(id),
+    onSuccess: (_data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["vacancies"] });
-      toast({ title: "O'chirildi", description: "Vakansiya muvaffaqiyatli o'chirildi" });
+      toast({
+        title: "O'chirildi",
+        description: variables.title
+          ? `${variables.title} vakansiyasi o'chirildi`
+          : "Vakansiya muvaffaqiyatli o'chirildi",
+      });
       setDeletingVacancy(null);
     },
-    onError: () => {
+    onError: (err) => {
       toast({
         title: "Xatolik",
-        description: "Vakansiyani o'chirishda xatolik yuz berdi",
+        description: getApiErrorMessage(err, "Vakansiyani o'chirishda xatolik yuz berdi"),
         variant: "destructive",
       });
       setDeletingVacancy(null);
     },
   });
+
+  const isSaving = createMutation.isPending || updateMutation.isPending;
+
+  const handleDialogOpenChange = (open: boolean) => {
+    if (!open && isSaving) return;
+    setIsDialogOpen(open);
+    if (!open) {
+      setEditingVacancy(null);
+      reset(EMPTY_FORM_VALUES);
+    }
+  };
 
   const handleOpenCreate = () => {
     setEditingVacancy(null);
-    reset({ title: "", description: "" });
+    reset(EMPTY_FORM_VALUES);
     setIsDialogOpen(true);
   };
 
   const handleOpenEdit = (v: Vacancy) => {
     setEditingVacancy(v);
-    setValue("title", v.title);
-    setValue("description", v.description);
+    reset({
+      title: v.title || "",
+      description: v.description || "",
+      location: v.location || "",
+      experience: v.experience || "",
+      requirement: v.requirement || "",
+    });
     setIsDialogOpen(true);
   };
 
@@ -168,7 +230,6 @@ export default function Vacancies() {
     }
   };
 
-  // Qidiruv
   const filteredVacancies = useMemo(() => {
     const q = searchTerm.toLowerCase().trim();
     if (!q) return vacancies;
@@ -176,22 +237,31 @@ export default function Vacancies() {
     return vacancies.filter(
       (v) =>
         (v.title || "").toLowerCase().includes(q) ||
-        (v.description || "").toLowerCase().includes(q)
+        (v.description || "").toLowerCase().includes(q) ||
+        (v.location || "").toLowerCase().includes(q) ||
+        (v.experience || "").toLowerCase().includes(q) ||
+        (v.requirement || "").toLowerCase().includes(q)
     );
   }, [vacancies, searchTerm]);
 
-  // Sahifalash
   const totalItems = filteredVacancies.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
   const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const paginatedItems = filteredVacancies.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  const paginatedItems = filteredVacancies.slice(
+    startIndex,
+    startIndex + ITEMS_PER_PAGE
+  );
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
 
   const handleSearchChange = (val: string) => {
     setSearchTerm(val);
     setCurrentPage(1);
   };
-
-  const isSaving = createMutation.isPending || updateMutation.isPending;
 
   return (
     <DashboardLayout>
@@ -207,7 +277,11 @@ export default function Vacancies() {
             </p>
           </div>
 
-          <Button onClick={handleOpenCreate} className="w-full sm:w-auto gap-2">
+          <Button
+            type="button"
+            onClick={handleOpenCreate}
+            className="w-full sm:w-auto gap-2"
+          >
             <Plus className="w-4 h-4" />
             <span>Yangi vakansiya qo'shish</span>
           </Button>
@@ -218,14 +292,16 @@ export default function Vacancies() {
           <div className="relative flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
-              placeholder="Vakansiya sarlavhasi yoki tavsifi bo'yicha qidirish..."
+              placeholder="Vakansiya sarlavhasi, tavsifi yoki manzil bo'yicha qidirish..."
               value={searchTerm}
               onChange={(e) => handleSearchChange(e.target.value)}
               className="pl-9 pr-9"
             />
             {searchTerm && (
               <button
+                type="button"
                 onClick={() => handleSearchChange("")}
+                aria-label="Qidiruvni tozalash"
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="w-4 h-4" />
@@ -272,15 +348,24 @@ export default function Vacancies() {
               <div className="py-16 text-center text-sm text-muted-foreground">
                 Yuklanmoqda...
               </div>
+            ) : isError ? (
+              <QueryErrorState
+                message={getApiErrorMessage(
+                  error,
+                  "Vakansiyalarni yuklashda xatolik yuz berdi"
+                )}
+                onRetry={() => void refetch()}
+              />
             ) : paginatedItems.length === 0 ? (
               <div className="py-16 text-center space-y-2">
                 <Briefcase className="w-10 h-10 text-muted-foreground/40 mx-auto" />
                 <p className="text-sm text-muted-foreground">
-                  {searchTerm ? "Qidiruv bo'yicha vakansiya topilmadi" : "Hozircha vakansiyalar mavjud emas"}
+                  {searchTerm
+                    ? "Qidiruv bo'yicha vakansiya topilmadi"
+                    : "Hozircha vakansiyalar mavjud emas"}
                 </p>
               </div>
             ) : viewMode === "grid" ? (
-              /* GRID KO'RINIShI */
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4">
                 {paginatedItems.map((vacancy, index) => {
                   const rowNum = startIndex + index + 1;
@@ -291,16 +376,37 @@ export default function Vacancies() {
                     >
                       <div className="space-y-2">
                         <div className="flex items-start justify-between gap-2">
-                          <h3
+                          <button
+                            type="button"
                             onClick={() => setPreviewVacancy(vacancy)}
-                            className="font-semibold text-sm text-foreground hover:text-primary cursor-pointer line-clamp-1 leading-snug"
+                            className="text-left font-semibold text-sm text-foreground hover:text-primary cursor-pointer line-clamp-1 leading-snug focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
                           >
                             {vacancy.title}
-                          </h3>
+                          </button>
                           <span className="text-[11px] font-mono text-muted-foreground/70 shrink-0">
                             #{rowNum}
                           </span>
                         </div>
+                        {(vacancy.location || vacancy.experience) && (
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+                            {vacancy.location && (
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="w-3 h-3 shrink-0" />
+                                <span className="truncate max-w-[140px]">
+                                  {vacancy.location}
+                                </span>
+                              </span>
+                            )}
+                            {vacancy.experience && (
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-3 h-3 shrink-0" />
+                                <span className="truncate max-w-[120px]">
+                                  {vacancy.experience}
+                                </span>
+                              </span>
+                            )}
+                          </div>
+                        )}
                         <p className="text-xs text-muted-foreground line-clamp-3 leading-relaxed">
                           {vacancy.description}
                         </p>
@@ -319,29 +425,35 @@ export default function Vacancies() {
 
                         <div className="flex items-center gap-1">
                           <Button
+                            type="button"
                             variant="ghost"
                             size="sm"
                             onClick={() => setPreviewVacancy(vacancy)}
                             className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
                             title="Ko'rish"
+                            aria-label={`${vacancy.title} vakansiyasini ko'rish`}
                           >
                             <Eye className="w-3.5 h-3.5" />
                           </Button>
                           <Button
+                            type="button"
                             variant="ghost"
                             size="sm"
                             onClick={() => handleOpenEdit(vacancy)}
                             className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground"
                             title="Tahrirlash"
+                            aria-label={`${vacancy.title} vakansiyasini tahrirlash`}
                           >
                             <Edit className="w-3.5 h-3.5" />
                           </Button>
                           <Button
+                            type="button"
                             variant="ghost"
                             size="sm"
                             onClick={() => setDeletingVacancy(vacancy)}
                             className="h-7 w-7 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                             title="O'chirish"
+                            aria-label={`${vacancy.title} vakansiyasini o'chirish`}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </Button>
@@ -352,14 +464,14 @@ export default function Vacancies() {
                 })}
               </div>
             ) : (
-              /* JADVAL (TABLE) KO'RINIShI */
               <div className="overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/30">
                       <TableHead className="w-12 text-center">#</TableHead>
-                      <TableHead className="w-[35%]">Sarlavha</TableHead>
+                      <TableHead className="w-[30%]">Sarlavha</TableHead>
                       <TableHead>Tavsif</TableHead>
+                      <TableHead>Manzil / Tajriba</TableHead>
                       <TableHead className="w-32">Sana</TableHead>
                       <TableHead className="w-24 text-right">Amallar</TableHead>
                     </TableRow>
@@ -369,22 +481,31 @@ export default function Vacancies() {
                       const rowNum = startIndex + index + 1;
 
                       return (
-                        <TableRow key={vacancy.id || index} className="hover:bg-muted/40 transition-colors">
+                        <TableRow
+                          key={vacancy.id || index}
+                          className="hover:bg-muted/40 transition-colors"
+                        >
                           <TableCell className="text-center text-xs text-muted-foreground font-mono">
                             {rowNum}
                           </TableCell>
                           <TableCell>
-                            <div
+                            <button
+                              type="button"
                               onClick={() => setPreviewVacancy(vacancy)}
-                              className="font-medium text-foreground hover:text-primary cursor-pointer line-clamp-1"
+                              className="text-left font-medium text-foreground hover:text-primary cursor-pointer line-clamp-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-sm"
                             >
                               {vacancy.title}
-                            </div>
+                            </button>
                           </TableCell>
                           <TableCell>
                             <p className="text-xs text-muted-foreground line-clamp-1 max-w-xl">
                               {vacancy.description}
                             </p>
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">
+                            {[vacancy.location, vacancy.experience]
+                              .filter(Boolean)
+                              .join(" • ") || "—"}
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                             {vacancy.created_at
@@ -398,29 +519,35 @@ export default function Vacancies() {
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
                               <Button
+                                type="button"
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setPreviewVacancy(vacancy)}
                                 className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                                 title="Ko'rish"
+                                aria-label={`${vacancy.title} vakansiyasini ko'rish`}
                               >
                                 <Eye className="w-4 h-4" />
                               </Button>
                               <Button
+                                type="button"
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => handleOpenEdit(vacancy)}
                                 className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground"
                                 title="Tahrirlash"
+                                aria-label={`${vacancy.title} vakansiyasini tahrirlash`}
                               >
                                 <Edit className="w-4 h-4" />
                               </Button>
                               <Button
+                                type="button"
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => setDeletingVacancy(vacancy)}
                                 className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10"
                                 title="O'chirish"
+                                aria-label={`${vacancy.title} vakansiyasini o'chirish`}
                               >
                                 <Trash2 className="w-4 h-4" />
                               </Button>
@@ -438,10 +565,12 @@ export default function Vacancies() {
             {totalPages > 1 && (
               <div className="flex flex-col sm:flex-row items-center justify-between gap-3 p-4 border-t text-xs text-muted-foreground">
                 <div>
-                  {startIndex + 1}–{Math.min(startIndex + ITEMS_PER_PAGE, totalItems)} / {totalItems} ta
+                  {startIndex + 1}–{Math.min(startIndex + ITEMS_PER_PAGE, totalItems)} /{" "}
+                  {totalItems} ta
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
@@ -455,6 +584,7 @@ export default function Vacancies() {
                     {currentPage} / {totalPages}
                   </span>
                   <Button
+                    type="button"
                     variant="outline"
                     size="sm"
                     onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
@@ -472,7 +602,7 @@ export default function Vacancies() {
       </div>
 
       {/* Yaratish / Tahrirlash Dialogi */}
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+      <Dialog open={isDialogOpen} onOpenChange={handleDialogOpenChange}>
         <DialogContent className="w-[95vw] sm:max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
@@ -486,6 +616,7 @@ export default function Vacancies() {
               </Label>
               <Input
                 id="title"
+                maxLength={255}
                 placeholder="Masalan: Dasturlash o'qituvchisi"
                 {...register("title")}
               />
@@ -494,13 +625,61 @@ export default function Vacancies() {
               )}
             </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor="location" className="text-sm font-medium">
+                  Manzil
+                </Label>
+                <Input
+                  id="location"
+                  maxLength={255}
+                  placeholder="Masalan: Qo'qon shahri"
+                  {...register("location")}
+                />
+                {errors.location && (
+                  <p className="text-xs text-destructive">{errors.location.message}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="experience" className="text-sm font-medium">
+                  Tajriba
+                </Label>
+                <Input
+                  id="experience"
+                  maxLength={255}
+                  placeholder="Masalan: 1-3 yil"
+                  {...register("experience")}
+                />
+                {errors.experience && (
+                  <p className="text-xs text-destructive">{errors.experience.message}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="requirement" className="text-sm font-medium">
+                Asosiy talablar
+              </Label>
+              <Input
+                id="requirement"
+                maxLength={255}
+                placeholder="Masalan: Oliy ma'lumot, Ingliz tili B2+"
+                {...register("requirement")}
+              />
+              {errors.requirement && (
+                <p className="text-xs text-destructive">{errors.requirement.message}</p>
+              )}
+            </div>
+
             <div className="space-y-1.5">
               <Label htmlFor="description" className="text-sm font-medium">
-                Tavsif va talablar <span className="text-destructive">*</span>
+                Tavsif va shartlar <span className="text-destructive">*</span>
               </Label>
               <Textarea
                 id="description"
                 rows={6}
+                maxLength={10000}
                 placeholder="Vakansiya haqida batafsil ma'lumot..."
                 {...register("description")}
               />
@@ -513,7 +692,7 @@ export default function Vacancies() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setIsDialogOpen(false)}
+                onClick={() => handleDialogOpenChange(false)}
                 disabled={isSaving}
               >
                 Bekor qilish
@@ -540,6 +719,36 @@ export default function Vacancies() {
               </DialogTitle>
             </DialogHeader>
             <div className="space-y-4 py-2 text-sm">
+              {(previewVacancy.location ||
+                previewVacancy.experience ||
+                previewVacancy.requirement) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-lg border bg-muted/20 p-3 text-xs">
+                  {previewVacancy.location && (
+                    <div>
+                      <span className="text-muted-foreground block">Manzil</span>
+                      <span className="font-medium text-foreground">
+                        {previewVacancy.location}
+                      </span>
+                    </div>
+                  )}
+                  {previewVacancy.experience && (
+                    <div>
+                      <span className="text-muted-foreground block">Tajriba</span>
+                      <span className="font-medium text-foreground">
+                        {previewVacancy.experience}
+                      </span>
+                    </div>
+                  )}
+                  {previewVacancy.requirement && (
+                    <div className="sm:col-span-2">
+                      <span className="text-muted-foreground block">Talablar</span>
+                      <span className="font-medium text-foreground">
+                        {previewVacancy.requirement}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="whitespace-pre-wrap leading-relaxed text-muted-foreground bg-muted/20 p-4 rounded-lg border">
                 {previewVacancy.description}
               </div>
@@ -553,7 +762,11 @@ export default function Vacancies() {
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setPreviewVacancy(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPreviewVacancy(null)}
+              >
                 Yopish
               </Button>
             </DialogFooter>
@@ -562,18 +775,36 @@ export default function Vacancies() {
       )}
 
       {/* O'chirishni tasdiqlash */}
-      <AlertDialog open={!!deletingVacancy} onOpenChange={(open) => !open && setDeletingVacancy(null)}>
+      <AlertDialog
+        open={!!deletingVacancy}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) {
+            setDeletingVacancy(null);
+          }
+        }}
+      >
         <AlertDialogContent className="w-[95vw] sm:max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>Vakansiyani o'chirish</AlertDialogTitle>
             <AlertDialogDescription>
-              Haqiqatan ham <strong>{deletingVacancy?.title}</strong> vakansiyasini o'chirmoqchimisiz?
+              Haqiqatan ham <strong>{deletingVacancy?.title}</strong> vakansiyasini
+              o'chirmoqchimisiz?
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Bekor qilish</AlertDialogCancel>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
+              Bekor qilish
+            </AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => deletingVacancy?.id && deleteMutation.mutate(deletingVacancy.id)}
+              onClick={(e) => {
+                e.preventDefault();
+                if (deletingVacancy?.id) {
+                  deleteMutation.mutate({
+                    id: deletingVacancy.id,
+                    title: deletingVacancy.title,
+                  });
+                }
+              }}
               disabled={deleteMutation.isPending}
               className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
             >

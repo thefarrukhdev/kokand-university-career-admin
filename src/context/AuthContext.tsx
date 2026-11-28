@@ -1,12 +1,14 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import axios from "axios";
 import { API_BASE_URL } from "@/services/axiosInstance";
 
+export type UserRole = "admin" | "super_admin";
+
 export interface AuthUser {
+  id?: string;
   email: string;
   name?: string;
-  role?: string;
-  isSuperAdmin?: boolean;
+  role: UserRole;
 }
 
 interface AuthContextType {
@@ -21,41 +23,49 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const TOKEN_KEY = "admin_token";
+const USER_KEY = "admin_user";
+
+function clearAuthStorage(): void {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+}
+
 function decodeJwt(token: string): Record<string, unknown> | null {
   try {
     const parts = token.split(".");
-    if (parts.length !== 3) return null;
-    const base64Url = parts[1];
-    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+    if (parts.length !== 3 || !parts[1]) return null;
+    const base64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), "=");
     const jsonPayload = decodeURIComponent(
-      atob(base64)
+      atob(padded)
         .split("")
         .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
         .join("")
     );
-    return JSON.parse(jsonPayload);
+    const parsed: unknown = JSON.parse(jsonPayload);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as Record<string, unknown>;
   } catch {
     return null;
   }
 }
 
-function checkIsSuperAdmin(user?: AuthUser | null): boolean {
-  if (!user) return false;
-  if (user.isSuperAdmin === true) return true;
-  const role = (user.role || "").toLowerCase();
-  if (role.includes("super") || role === "super_admin" || role === "superadmin") {
-    return true;
+function parseRole(value: unknown): UserRole | null {
+  if (value === "super_admin" || value === "admin") {
+    return value;
   }
-  const email = (user.email || "").toLowerCase();
-  if (
-    email.startsWith("super") ||
-    email.includes("superadmin") ||
-    email.includes("super_admin") ||
-    email === "admin@kokanduni.uz"
-  ) {
-    return true;
-  }
-  return false;
+  return null;
+}
+
+function isJwtUnexpired(jwt: Record<string, unknown> | null): jwt is Record<string, unknown> {
+  return jwt !== null && typeof jwt.exp === "number" && jwt.exp * 1000 > Date.now();
+}
+
+function readOptionalName(raw: unknown): string | undefined {
+  return typeof raw === "string" && raw.trim().length > 0 ? raw.trim() : undefined;
 }
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
@@ -63,100 +73,130 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  useEffect(() => {
-    const storedToken = localStorage.getItem("admin_token");
-    const storedUser = localStorage.getItem("admin_user");
-
-    if (storedToken) {
-      setToken(storedToken);
-
-      if (storedUser) {
-        try {
-          const parsed = JSON.parse(storedUser);
-          setUser({
-            ...parsed,
-            isSuperAdmin: checkIsSuperAdmin(parsed),
-          });
-        } catch {
-          // If JSON parse fails, attempt JWT decode
-          const jwt = decodeJwt(storedToken);
-          const email = (jwt?.email as string) || "admin@kokanduni.uz";
-          const fallbackUser: AuthUser = {
-            email,
-            name: (jwt?.name as string) || email.split("@")[0],
-            role: (jwt?.role as string) || "ADMIN",
-            isSuperAdmin: checkIsSuperAdmin({ email, role: jwt?.role as string }),
-          };
-          setUser(fallbackUser);
-          localStorage.setItem("admin_user", JSON.stringify(fallbackUser));
-        }
-      } else {
-        const jwt = decodeJwt(storedToken);
-        const email = (jwt?.email as string) || "admin@kokanduni.uz";
-        const fallbackUser: AuthUser = {
-          email,
-          name: (jwt?.name as string) || email.split("@")[0],
-          role: (jwt?.role as string) || "ADMIN",
-          isSuperAdmin: checkIsSuperAdmin({ email, role: jwt?.role as string }),
-        };
-        setUser(fallbackUser);
-        localStorage.setItem("admin_user", JSON.stringify(fallbackUser));
-      }
-    }
-    setIsLoading(false);
+  const logout = useCallback(() => {
+    clearAuthStorage();
+    setToken(null);
+    setUser(null);
   }, []);
+
+  useEffect(() => {
+    const storedToken = localStorage.getItem(TOKEN_KEY);
+    const storedUserRaw = localStorage.getItem(USER_KEY);
+
+    if (!storedToken) {
+      clearAuthStorage();
+      setIsLoading(false);
+    } else {
+      const jwt = decodeJwt(storedToken);
+      const validJwt = isJwtUnexpired(jwt);
+      const jwtRole = parseRole(jwt?.role);
+      const jwtEmail = typeof jwt?.email === "string" ? jwt.email.trim() : "";
+
+      if (!validJwt || !jwtRole || !jwtEmail) {
+        clearAuthStorage();
+        setToken(null);
+        setUser(null);
+      } else {
+        let storedName: string | undefined;
+        if (storedUserRaw) {
+          try {
+            const parsedStored = JSON.parse(storedUserRaw) as Record<string, unknown>;
+            storedName = readOptionalName(parsedStored?.name);
+          } catch {
+            storedName = undefined;
+          }
+        }
+
+        const resolvedUser: AuthUser = {
+          id: typeof jwt.id === "string" ? jwt.id : undefined,
+          email: jwtEmail,
+          name:
+            storedName ||
+            readOptionalName(jwt.name) ||
+            readOptionalName(jwt.fullname) ||
+            jwtEmail.split("@")[0],
+          role: jwtRole,
+        };
+
+        localStorage.setItem(USER_KEY, JSON.stringify(resolvedUser));
+        setToken(storedToken);
+        setUser(resolvedUser);
+      }
+      setIsLoading(false);
+    }
+
+    const handleForceLogout = () => {
+      logout();
+    };
+
+    window.addEventListener("auth:logout", handleForceLogout);
+    return () => {
+      window.removeEventListener("auth:logout", handleForceLogout);
+    };
+  }, [logout]);
 
   const login = async (email: string, password: string) => {
     const response = await axios.post(`${API_BASE_URL}/auth/login/admin`, {
-      email,
+      email: email.trim(),
       password,
     });
-    const { access_token, user: resUser } = response.data;
-
-    localStorage.setItem("admin_token", access_token);
-    setToken(access_token);
-
-    const jwt = decodeJwt(access_token);
-    const resolvedEmail = resUser?.email || (jwt?.email as string) || email;
-    const resolvedName =
-      resUser?.name ||
-      resUser?.fullname ||
-      (jwt?.name as string) ||
-      (jwt?.fullname as string) ||
-      resolvedEmail.split("@")[0];
-    const rawRole = resUser?.role || (jwt?.role as string) || "";
-    const isSuper = checkIsSuperAdmin({
-      email: resolvedEmail,
-      role: rawRole,
-      isSuperAdmin: resUser?.isSuperAdmin || (jwt?.isSuperAdmin as boolean),
-    });
-
-    const resolvedUser: AuthUser = {
-      email: resolvedEmail,
-      name: resolvedName,
-      role: isSuper ? "SUPER_ADMIN" : rawRole || "ADMIN",
-      isSuperAdmin: isSuper,
+    const { access_token, user: resUser } = (response.data ?? {}) as {
+      access_token?: unknown;
+      user?: Record<string, unknown>;
     };
 
-    localStorage.setItem("admin_user", JSON.stringify(resolvedUser));
+    if (typeof access_token !== "string" || access_token.length === 0) {
+      throw new Error("Kirish tokeni olinmadi.");
+    }
+
+    const jwt = decodeJwt(access_token);
+    if (!isJwtUnexpired(jwt)) {
+      throw new Error("Olingan token yaroqsiz yoki muddati o'tgan.");
+    }
+
+    const resolvedRole = parseRole(resUser?.role) ?? parseRole(jwt.role);
+    const resolvedEmail =
+      (typeof resUser?.email === "string" && resUser.email.trim()) ||
+      (typeof jwt.email === "string" && jwt.email.trim()) ||
+      "";
+
+    if (!resolvedRole || !resolvedEmail) {
+      throw new Error("Foydalanuvchi roli yoki emaili aniqlanmadi.");
+    }
+
+    const resolvedId =
+      (typeof resUser?.id === "string" && resUser.id) ||
+      (typeof jwt.id === "string" && jwt.id) ||
+      undefined;
+
+    const resolvedName =
+      readOptionalName(resUser?.name) ||
+      readOptionalName(resUser?.fullname) ||
+      readOptionalName(jwt.name) ||
+      readOptionalName(jwt.fullname) ||
+      resolvedEmail.split("@")[0];
+
+    const resolvedUser: AuthUser = {
+      id: resolvedId,
+      email: resolvedEmail,
+      name: resolvedName,
+      role: resolvedRole,
+    };
+
+    localStorage.setItem(TOKEN_KEY, access_token);
+    localStorage.setItem(USER_KEY, JSON.stringify(resolvedUser));
+    setToken(access_token);
     setUser(resolvedUser);
   };
 
-  const logout = () => {
-    localStorage.removeItem("admin_token");
-    localStorage.removeItem("admin_user");
-    setToken(null);
-    setUser(null);
-  };
-
-  const isSuperAdmin = checkIsSuperAdmin(user);
+  const isSuperAdmin = user?.role === "super_admin";
 
   return (
     <AuthContext.Provider
       value={{
         token,
         user,
-        isAuthenticated: !!token,
+        isAuthenticated: !!token && !!user,
         isSuperAdmin,
         login,
         logout,

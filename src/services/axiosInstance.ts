@@ -28,8 +28,9 @@ axiosInstance.interceptors.response.use(
   (error) => {
     if (error?.response?.status === 401) {
       localStorage.removeItem('admin_token');
-      if (typeof window !== 'undefined' && window.location.pathname !== '/login') {
-        window.location.href = '/login';
+      localStorage.removeItem('admin_user');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('auth:logout'));
       }
     }
     return Promise.reject(error);

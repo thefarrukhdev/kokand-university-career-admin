@@ -1,5 +1,7 @@
-import { useLocation } from "react-router-dom";
 import { useEffect } from "react";
+import { Link, useLocation } from "react-router-dom";
+import { ArrowLeft, FileQuestion } from "lucide-react";
+import { Button } from "@/components/ui/button";
 
 const NotFound = () => {
   const location = useLocation();
@@ -9,13 +11,24 @@ const NotFound = () => {
   }, [location.pathname]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-100">
-      <div className="text-center">
-        <h1 className="mb-4 text-4xl font-bold">404</h1>
-        <p className="mb-4 text-xl text-gray-600">Oops! Page not found</p>
-        <a href="/" className="text-blue-500 underline hover:text-blue-700">
-          Return to Home
-        </a>
+    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+      <div className="glass-card max-w-md w-full rounded-2xl p-8 text-center space-y-5 border border-border/80">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+          <FileQuestion className="h-7 w-7" />
+        </div>
+        <div className="space-y-1.5">
+          <h1 className="text-4xl font-bold tracking-tight text-foreground">404</h1>
+          <p className="text-base font-medium text-foreground">Sahifa topilmadi</p>
+          <p className="text-sm text-muted-foreground">
+            Siz qidirayotgan sahifa mavjud emas yoki ko'chirilgan bo'lishi mumkin.
+          </p>
+        </div>
+        <Button asChild className="gap-2">
+          <Link to="/">
+            <ArrowLeft className="h-4 w-4" />
+            <span>Bosh sahifaga qaytish</span>
+          </Link>
+        </Button>
       </div>
     </div>
   );

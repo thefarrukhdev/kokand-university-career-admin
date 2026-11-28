@@ -153,7 +153,7 @@ export function DashboardLayout({ children }: DashboardLayoutProps) {
                       {user?.name || "Administrator"}
                     </p>
                     <p className="text-xs leading-none text-muted-foreground truncate">
-                      {user?.email || "admin@kokanduni.uz"}
+                      {user?.email || "—"}
                     </p>
                     <div className="pt-1">
                       {isSuperAdmin ? (

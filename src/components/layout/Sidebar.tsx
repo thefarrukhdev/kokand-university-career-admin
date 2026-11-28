@@ -157,7 +157,7 @@ export function Sidebar({ onNavigate, className }: SidebarProps) {
                 </span>
               </div>
               <p className="text-[11px] text-muted-foreground truncate" title={user?.email}>
-                {user?.email || "admin@kokanduni.uz"}
+                {user?.email || "—"}
               </p>
               <div className="mt-1">
                 {isSuperAdmin ? (
@@ -180,7 +180,7 @@ export function Sidebar({ onNavigate, className }: SidebarProps) {
         <Button
           variant="outline"
           size="sm"
-          className="w-full justify-start text-xs text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors"
+          className="group w-full justify-start text-xs text-muted-foreground hover:text-destructive hover:border-destructive/40 transition-colors"
           onClick={handleLogout}
         >
           <LogOut className="mr-2 h-3.5 w-3.5 text-muted-foreground group-hover:text-destructive" />
