@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   vacancyService,
@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -38,6 +39,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useClampedPagination, useListQueryParams } from "@/hooks/useListQueryParams";
+import { formatDateUz } from "@/lib/date";
 import { getApiErrorMessage } from "@/lib/error";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -98,12 +101,34 @@ const EMPTY_FORM_VALUES: VacancyFormData = {
   requirement: "",
 };
 
+const GRID_SKELETON_ITEMS = Array.from({ length: 6 }, (_, index) => index);
+const TABLE_SKELETON_ROWS = Array.from({ length: 5 }, (_, index) => index);
+
+function VacancyTableHeader() {
+  return (
+    <TableHeader>
+      <TableRow className="bg-muted/30">
+        <TableHead className="w-12 text-center">#</TableHead>
+        <TableHead className="w-[30%]">Sarlavha</TableHead>
+        <TableHead>Tavsif</TableHead>
+        <TableHead>Manzil / Tajriba</TableHead>
+        <TableHead className="w-32">Sana</TableHead>
+        <TableHead className="w-24 text-right">Amallar</TableHead>
+      </TableRow>
+    </TableHeader>
+  );
+}
+
 export default function Vacancies() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const [searchTerm, setSearchTerm] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const {
+    search: searchTerm,
+    page: rawPage,
+    setSearch: handleSearchChange,
+    setPage: setCurrentPage,
+  } = useListQueryParams();
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingVacancy, setEditingVacancy] = useState<Vacancy | null>(null);
@@ -242,24 +267,18 @@ export default function Vacancies() {
     );
   }, [vacancies, searchTerm]);
 
-  const totalItems = filteredVacancies.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
-  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const paginatedItems = filteredVacancies.slice(
+  const {
+    page: currentPage,
+    totalItems,
+    totalPages,
     startIndex,
-    startIndex + ITEMS_PER_PAGE
-  );
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
-
-  const handleSearchChange = (val: string) => {
-    setSearchTerm(val);
-    setCurrentPage(1);
-  };
+    paginatedItems,
+  } = useClampedPagination(filteredVacancies, {
+    page: rawPage,
+    pageSize: ITEMS_PER_PAGE,
+    setPage: setCurrentPage,
+    ready: !isLoading && !isError,
+  });
 
   return (
     <DashboardLayout>
@@ -338,14 +357,87 @@ export default function Vacancies() {
         <Card className="border-border/70 overflow-hidden shadow-xs">
           <CardHeader className="py-3 px-5 border-b bg-muted/20 flex flex-row items-center justify-between">
             <CardTitle className="text-sm font-medium">
-              Jami: {totalItems} ta vakansiya
+              {isLoading ? "Vakansiyalar" : `Jami: ${totalItems} ta vakansiya`}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             {isLoading ? (
-              <div className="py-16 text-center text-sm text-muted-foreground">
-                Yuklanmoqda...
-              </div>
+              viewMode === "grid" ? (
+                <div
+                  className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-4"
+                  aria-busy="true"
+                  aria-label="Vakansiyalar yuklanmoqda"
+                >
+                  {GRID_SKELETON_ITEMS.map((item) => (
+                    <div
+                      key={item}
+                      className="rounded-xl border border-border/70 bg-card p-4 flex flex-col justify-between space-y-4"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <Skeleton className="h-4 w-3/4" />
+                          <Skeleton className="h-3.5 w-7 shrink-0" />
+                        </div>
+                        <div className="flex items-center gap-3">
+                          <Skeleton className="h-3 w-20" />
+                          <Skeleton className="h-3 w-16" />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Skeleton className="h-3 w-full" />
+                          <Skeleton className="h-3 w-11/12" />
+                          <Skeleton className="h-3 w-2/3" />
+                        </div>
+                      </div>
+                      <div className="pt-3 border-t border-border/50 flex items-center justify-between">
+                        <Skeleton className="h-3 w-20" />
+                        <div className="flex items-center gap-1">
+                          <Skeleton className="h-7 w-7 rounded-md" />
+                          <Skeleton className="h-7 w-7 rounded-md" />
+                          <Skeleton className="h-7 w-7 rounded-md" />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div
+                  className="overflow-x-auto"
+                  aria-busy="true"
+                  aria-label="Vakansiyalar yuklanmoqda"
+                >
+                  <Table>
+                    <VacancyTableHeader />
+                    <TableBody>
+                      {TABLE_SKELETON_ROWS.map((row) => (
+                        <TableRow key={row}>
+                          <TableCell className="text-center">
+                            <Skeleton className="h-3.5 w-5 mx-auto" />
+                          </TableCell>
+                          <TableCell>
+                            <Skeleton className="h-4 w-40" />
+                          </TableCell>
+                          <TableCell>
+                            <Skeleton className="h-3.5 w-64 max-w-full" />
+                          </TableCell>
+                          <TableCell>
+                            <Skeleton className="h-3.5 w-28" />
+                          </TableCell>
+                          <TableCell>
+                            <Skeleton className="h-3.5 w-20" />
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <Skeleton className="h-8 w-8 rounded-md" />
+                              <Skeleton className="h-8 w-8 rounded-md" />
+                              <Skeleton className="h-8 w-8 rounded-md" />
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )
             ) : isError ? (
               <QueryErrorState
                 message={getApiErrorMessage(
@@ -412,13 +504,7 @@ export default function Vacancies() {
 
                       <div className="pt-3 mt-3 border-t border-border/50 flex items-center justify-between text-xs">
                         <span className="text-muted-foreground">
-                          {vacancy.created_at
-                            ? new Date(vacancy.created_at).toLocaleDateString("uz-UZ", {
-                                year: "numeric",
-                                month: "2-digit",
-                                day: "2-digit",
-                              })
-                            : "—"}
+                          {formatDateUz(vacancy.created_at)}
                         </span>
 
                         <div className="flex items-center gap-1">
@@ -464,16 +550,7 @@ export default function Vacancies() {
             ) : (
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader>
-                    <TableRow className="bg-muted/30">
-                      <TableHead className="w-12 text-center">#</TableHead>
-                      <TableHead className="w-[30%]">Sarlavha</TableHead>
-                      <TableHead>Tavsif</TableHead>
-                      <TableHead>Manzil / Tajriba</TableHead>
-                      <TableHead className="w-32">Sana</TableHead>
-                      <TableHead className="w-24 text-right">Amallar</TableHead>
-                    </TableRow>
-                  </TableHeader>
+                  <VacancyTableHeader />
                   <TableBody>
                     {paginatedItems.map((vacancy, index) => {
                       const rowNum = startIndex + index + 1;
@@ -506,13 +583,7 @@ export default function Vacancies() {
                               .join(" • ") || "—"}
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                            {vacancy.created_at
-                              ? new Date(vacancy.created_at).toLocaleDateString("uz-UZ", {
-                                  year: "numeric",
-                                  month: "2-digit",
-                                  day: "2-digit",
-                                })
-                              : "—"}
+                            {formatDateUz(vacancy.created_at)}
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
@@ -711,51 +782,49 @@ export default function Vacancies() {
       {previewVacancy && (
         <Dialog open={true} onOpenChange={() => setPreviewVacancy(null)}>
           <DialogContent className="w-[95vw] sm:max-w-lg max-h-[85vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle className="text-lg leading-snug">
+            <DialogHeader className="min-w-0 pr-6">
+              <DialogTitle className="text-lg leading-snug break-words">
                 {previewVacancy.title}
               </DialogTitle>
             </DialogHeader>
-            <div className="space-y-4 py-2 text-sm">
+            <div className="space-y-4 py-2 text-sm min-w-0">
               {(previewVacancy.location ||
                 previewVacancy.experience ||
                 previewVacancy.requirement) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 rounded-lg border bg-muted/20 p-3 text-xs">
                   {previewVacancy.location && (
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-muted-foreground block">Manzil</span>
-                      <span className="font-medium text-foreground">
+                      <span className="font-medium text-foreground break-words block">
                         {previewVacancy.location}
                       </span>
                     </div>
                   )}
                   {previewVacancy.experience && (
-                    <div>
+                    <div className="min-w-0">
                       <span className="text-muted-foreground block">Tajriba</span>
-                      <span className="font-medium text-foreground">
+                      <span className="font-medium text-foreground break-words block">
                         {previewVacancy.experience}
                       </span>
                     </div>
                   )}
                   {previewVacancy.requirement && (
-                    <div className="sm:col-span-2">
+                    <div className="sm:col-span-2 min-w-0">
                       <span className="text-muted-foreground block">Talablar</span>
-                      <span className="font-medium text-foreground">
+                      <span className="font-medium text-foreground break-words block">
                         {previewVacancy.requirement}
                       </span>
                     </div>
                   )}
                 </div>
               )}
-              <div className="whitespace-pre-wrap leading-relaxed text-muted-foreground bg-muted/20 p-4 rounded-lg border">
+              <div className="whitespace-pre-wrap break-words leading-relaxed text-muted-foreground bg-muted/20 p-4 rounded-lg border">
                 {previewVacancy.description}
               </div>
               <div className="text-xs text-muted-foreground flex items-center justify-between border-t pt-2">
                 <span>Yaratilgan sana:</span>
                 <span className="font-medium text-foreground">
-                  {previewVacancy.created_at
-                    ? new Date(previewVacancy.created_at).toLocaleDateString("uz-UZ")
-                    : "—"}
+                  {formatDateUz(previewVacancy.created_at)}
                 </span>
               </div>
             </div>

@@ -6,6 +6,7 @@ import { QueryErrorState } from "@/components/QueryErrorState";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -76,6 +77,21 @@ const EMPTY_ADMIN_FORM: AdminFormData = {
   name: "",
   password: "",
 };
+
+const SKELETON_ROWS = Array.from({ length: 4 }, (_, index) => index);
+
+function AdminTableHeader() {
+  return (
+    <TableHeader>
+      <TableRow className="bg-muted/10 hover:bg-muted/10">
+        <TableHead>Email</TableHead>
+        <TableHead>Ism</TableHead>
+        <TableHead>Rol</TableHead>
+        <TableHead className="w-[120px] text-right">Amallar</TableHead>
+      </TableRow>
+    </TableHeader>
+  );
+}
 
 export default function Admins() {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -342,13 +358,40 @@ export default function Admins() {
         <Card className="shadow-xs overflow-hidden">
           <CardHeader className="py-3 sm:py-4 px-4 sm:px-6 border-b bg-muted/20">
             <CardTitle className="text-base font-semibold">
-              Administratorlar ({admins.length})
+              {isLoading ? "Administratorlar" : `Administratorlar (${admins.length})`}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             {isLoading ? (
-              <div className="text-center py-8 text-sm text-muted-foreground">
-                Yuklanmoqda...
+              <div
+                className="overflow-x-auto"
+                aria-busy="true"
+                aria-label="Administratorlar yuklanmoqda"
+              >
+                <Table className="min-w-[540px]">
+                  <AdminTableHeader />
+                  <TableBody>
+                    {SKELETON_ROWS.map((row) => (
+                      <TableRow key={row}>
+                        <TableCell>
+                          <Skeleton className="h-4 w-44" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-4 w-28" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-5 w-20 rounded-full" />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <Skeleton className="h-8 w-8 rounded-md" />
+                            <Skeleton className="h-8 w-8 rounded-md" />
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
             ) : isError ? (
               <QueryErrorState
@@ -365,14 +408,7 @@ export default function Admins() {
             ) : (
               <div className="overflow-x-auto">
                 <Table className="min-w-[540px]">
-                  <TableHeader>
-                    <TableRow className="bg-muted/10 hover:bg-muted/10">
-                      <TableHead>Email</TableHead>
-                      <TableHead>Ism</TableHead>
-                      <TableHead>Rol</TableHead>
-                      <TableHead className="w-[120px] text-right">Amallar</TableHead>
-                    </TableRow>
-                  </TableHeader>
+                  <AdminTableHeader />
                   <TableBody>
                     {admins.map((admin) => {
                       const isRowSuperAdmin = admin.role === "super_admin";

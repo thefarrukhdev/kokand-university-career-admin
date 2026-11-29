@@ -23,7 +23,7 @@ export function ProtectedRoute({
   allowedRoles,
   requireSuperAdmin,
 }: ProtectedRouteProps) {
-  const { isAuthenticated, isSuperAdmin, isLoading, user } = useAuth();
+  const { isAuthenticated, isLoading, user } = useAuth();
 
   if (isLoading) {
     return <AuthLoadingScreen />;
@@ -33,11 +33,16 @@ export function ProtectedRoute({
     return <Navigate to="/login" replace />;
   }
 
-  if (requireSuperAdmin && !isSuperAdmin) {
-    return <Navigate to="/" replace />;
-  }
+  const effectiveRoles = requireSuperAdmin
+    ? allowedRoles && allowedRoles.length > 0
+      ? allowedRoles.filter((role) => role === "super_admin")
+      : ["super_admin"]
+    : allowedRoles;
 
-  if (allowedRoles && allowedRoles.length > 0 && !allowedRoles.includes(user?.role ?? "")) {
+  const hasRoleConstraint =
+    Boolean(requireSuperAdmin) || Boolean(effectiveRoles && effectiveRoles.length > 0);
+
+  if (hasRoleConstraint && !effectiveRoles?.includes(user?.role ?? "")) {
     return <Navigate to="/" replace />;
   }
 

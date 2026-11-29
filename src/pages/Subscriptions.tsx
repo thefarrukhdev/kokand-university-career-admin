@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { subscriptionService, Subscription } from "@/services/subscriptionService";
 import { vacancyService } from "@/services/vacancyService";
@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -33,6 +34,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useToast } from "@/hooks/use-toast";
+import { useClampedPagination, useListQueryParams } from "@/hooks/useListQueryParams";
+import { formatDateUz } from "@/lib/date";
 import { triggerBlobDownload } from "@/lib/download";
 import { getApiErrorMessage } from "@/lib/error";
 import { resolveVacancyTitle } from "@/lib/vacancyUtils";
@@ -52,6 +55,28 @@ import {
 } from "lucide-react";
 
 const ITEMS_PER_PAGE = 10;
+const SKELETON_ROWS = Array.from({ length: 5 }, (_, index) => index);
+
+function SubscriptionTableHeader({
+  hasLegacyResumeColumn = false,
+}: {
+  hasLegacyResumeColumn?: boolean;
+}) {
+  return (
+    <TableHeader>
+      <TableRow className="bg-muted/30">
+        <TableHead className="w-12 text-center">#</TableHead>
+        <TableHead>Ism-familiya</TableHead>
+        <TableHead>Aloqa</TableHead>
+        <TableHead>Yo'nalishi</TableHead>
+        <TableHead>Topshirgan vakansiyasi</TableHead>
+        {hasLegacyResumeColumn && <TableHead>Rezyume</TableHead>}
+        <TableHead>Sana</TableHead>
+        <TableHead className="w-24 text-right">Amallar</TableHead>
+      </TableRow>
+    </TableHeader>
+  );
+}
 
 function formatGender(gender?: string): string {
   if (!gender) return "—";
@@ -71,8 +96,12 @@ export default function Subscriptions() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
+  const {
+    search: searchQuery,
+    page: rawPage,
+    setSearch: handleSearchChange,
+    setPage: setCurrentPage,
+  } = useListQueryParams();
   const [deleteTarget, setDeleteTarget] = useState<Subscription | null>(null);
   const [detailTarget, setDetailTarget] = useState<Subscription | null>(null);
   const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
@@ -198,24 +227,18 @@ export default function Subscriptions() {
     });
   }, [subscriptions, searchQuery, vacanciesMap, deletedVacanciesMap]);
 
-  const totalItems = filteredSubscriptions.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
-  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-  const paginatedItems = filteredSubscriptions.slice(
+  const {
+    page: currentPage,
+    totalItems,
+    totalPages,
     startIndex,
-    startIndex + ITEMS_PER_PAGE
-  );
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
-
-  const handleSearchChange = (val: string) => {
-    setSearchQuery(val);
-    setCurrentPage(1);
-  };
+    paginatedItems,
+  } = useClampedPagination(filteredSubscriptions, {
+    page: rawPage,
+    pageSize: ITEMS_PER_PAGE,
+    setPage: setCurrentPage,
+    ready: !isLoadingSubs && !isErrorSubs,
+  });
 
   const handleExportCSV = () => {
     if (!filteredSubscriptions.length) {
@@ -244,9 +267,7 @@ export default function Subscriptions() {
 
     const rows = filteredSubscriptions.map((sub, idx) => {
       const vacTitle = resolveVacancyTitle(sub, vacanciesMap, deletedVacanciesMap);
-      const date = sub.created_at
-        ? new Date(sub.created_at).toLocaleDateString("uz-UZ")
-        : "—";
+      const date = formatDateUz(sub.created_at);
       return [
         idx + 1,
         sub.fullName || "—",
@@ -327,13 +348,55 @@ export default function Subscriptions() {
         <Card className="border-border/70 overflow-hidden shadow-xs">
           <CardHeader className="py-3 px-5 border-b bg-muted/20 flex flex-row items-center justify-between">
             <CardTitle className="text-sm font-medium">
-              Jami: {totalItems} ta ariza
+              {isLoadingSubs ? "Arizalar" : `Jami: ${totalItems} ta ariza`}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             {isLoadingSubs ? (
-              <div className="py-16 text-center text-sm text-muted-foreground">
-                Yuklanmoqda...
+              <div
+                className="overflow-x-auto"
+                aria-busy="true"
+                aria-label="Arizalar yuklanmoqda"
+              >
+                <Table>
+                  <SubscriptionTableHeader />
+                  <TableBody>
+                    {SKELETON_ROWS.map((row) => (
+                      <TableRow key={row}>
+                        <TableCell className="text-center">
+                          <Skeleton className="h-3.5 w-5 mx-auto" />
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1.5">
+                            <Skeleton className="h-4 w-36" />
+                            <Skeleton className="h-3 w-20" />
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1.5">
+                            <Skeleton className="h-3.5 w-28" />
+                            <Skeleton className="h-3 w-32" />
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-3.5 w-24" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-3.5 w-36" />
+                        </TableCell>
+                        <TableCell>
+                          <Skeleton className="h-3.5 w-24" />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="flex items-center justify-end gap-1">
+                            <Skeleton className="h-8 w-8 rounded-md" />
+                            <Skeleton className="h-8 w-8 rounded-md" />
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
               </div>
             ) : isErrorSubs ? (
               <QueryErrorState
@@ -355,18 +418,7 @@ export default function Subscriptions() {
             ) : (
               <div className="overflow-x-auto">
                 <Table>
-                  <TableHeader>
-                    <TableRow className="bg-muted/30">
-                      <TableHead className="w-12 text-center">#</TableHead>
-                      <TableHead>Ism-familiya</TableHead>
-                      <TableHead>Aloqa</TableHead>
-                      <TableHead>Yo'nalishi</TableHead>
-                      <TableHead>Topshirgan vakansiyasi</TableHead>
-                      {hasLegacyResumeColumn && <TableHead>Rezyume</TableHead>}
-                      <TableHead>Sana</TableHead>
-                      <TableHead className="w-24 text-right">Amallar</TableHead>
-                    </TableRow>
-                  </TableHeader>
+                  <SubscriptionTableHeader hasLegacyResumeColumn={hasLegacyResumeColumn} />
                   <TableBody>
                     {paginatedItems.map((sub, index) => {
                       const rowNum = startIndex + index + 1;
@@ -451,15 +503,7 @@ export default function Subscriptions() {
                             </TableCell>
                           )}
                           <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
-                            {sub.created_at
-                              ? new Date(sub.created_at).toLocaleDateString("uz-UZ", {
-                                  year: "numeric",
-                                  month: "2-digit",
-                                  day: "2-digit",
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })
-                              : "—"}
+                            {formatDateUz(sub.created_at, { withTime: true })}
                           </TableCell>
                           <TableCell className="text-right">
                             <div className="flex items-center justify-end gap-1">
@@ -543,71 +587,65 @@ export default function Subscriptions() {
         }}
       >
         <DialogContent className="w-[95vw] sm:max-w-md max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>{detailTarget?.fullName || "Nomzod ma'lumotlari"}</DialogTitle>
+          <DialogHeader className="min-w-0 pr-6">
+            <DialogTitle className="break-words">
+              {detailTarget?.fullName || "Nomzod ma'lumotlari"}
+            </DialogTitle>
           </DialogHeader>
           {detailTarget && (
-            <div className="space-y-3 py-2 text-sm">
+            <div className="space-y-3 py-2 text-sm min-w-0">
               <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/20 p-3.5 text-xs">
-                <div>
+                <div className="min-w-0">
                   <span className="text-muted-foreground block">Telefon</span>
                   <a
                     href={`tel:${detailTarget.phone}`}
-                    className="font-mono font-medium text-foreground hover:text-primary"
+                    className="font-mono font-medium text-foreground hover:text-primary break-words block"
                   >
                     {detailTarget.phone || "—"}
                   </a>
                 </div>
                 {detailTarget.email && (
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-muted-foreground block">Elektron pochta</span>
                     <a
                       href={`mailto:${detailTarget.email}`}
-                      className="font-medium text-foreground hover:text-primary break-all"
+                      className="font-medium text-foreground hover:text-primary break-all block"
                     >
                       {detailTarget.email}
                     </a>
                   </div>
                 )}
                 {detailTarget.age && (
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-muted-foreground block">Yoshi</span>
-                    <span className="font-medium text-foreground">
+                    <span className="font-medium text-foreground break-words block">
                       {detailTarget.age}
                     </span>
                   </div>
                 )}
                 {detailTarget.gender && (
-                  <div>
+                  <div className="min-w-0">
                     <span className="text-muted-foreground block">Jinsi</span>
-                    <span className="font-medium text-foreground">
+                    <span className="font-medium text-foreground break-words block">
                       {formatGender(detailTarget.gender)}
                     </span>
                   </div>
                 )}
-                <div>
+                <div className="min-w-0">
                   <span className="text-muted-foreground block">Yo'nalishi</span>
-                  <span className="font-medium text-foreground">
+                  <span className="font-medium text-foreground break-words block">
                     {detailTarget.major || "—"}
                   </span>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <span className="text-muted-foreground block">Sana</span>
                   <span className="font-medium text-foreground">
-                    {detailTarget.created_at
-                      ? new Date(detailTarget.created_at).toLocaleDateString("uz-UZ", {
-                          year: "numeric",
-                          month: "2-digit",
-                          day: "2-digit",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })
-                      : "—"}
+                    {formatDateUz(detailTarget.created_at, { withTime: true })}
                   </span>
                 </div>
-                <div className="col-span-2">
+                <div className="col-span-2 min-w-0">
                   <span className="text-muted-foreground block">Vakansiya</span>
-                  <span className="font-medium text-foreground">
+                  <span className="font-medium text-foreground break-words block">
                     {resolveVacancyTitle(detailTarget, vacanciesMap, deletedVacanciesMap)}
                   </span>
                 </div>

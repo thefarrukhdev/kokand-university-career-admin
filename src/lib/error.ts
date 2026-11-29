@@ -73,9 +73,16 @@ export function getApiErrorMessage(
 
     const backendMessage = extractBackendMessage(data);
 
+    if (status === 404 && backendMessage && /^admin not found\.?$/i.test(backendMessage)) {
+      return "Admin topilmadi.";
+    }
+
     if (status === 409) {
-      if (!backendMessage || /^resource already exists$/i.test(backendMessage)) {
+      if (!backendMessage || /^resource already exists\.?$/i.test(backendMessage)) {
         return "Bunday ma'lumot allaqachon mavjud.";
+      }
+      if (/^email already exists\.?$/i.test(backendMessage)) {
+        return "Bunday elektron pochta allaqachon mavjud.";
       }
       return backendMessage;
     }

@@ -68,7 +68,7 @@ const App = () => (
               <Route
                 path="/admins"
                 element={
-                  <ProtectedRoute allowedRoles={["super_admin"]} requireSuperAdmin>
+                  <ProtectedRoute allowedRoles={["super_admin"]}>
                     <Admins />
                   </ProtectedRoute>
                 }

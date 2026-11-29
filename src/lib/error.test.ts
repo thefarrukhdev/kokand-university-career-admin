@@ -68,8 +68,28 @@ describe("getApiErrorMessage", () => {
     ).toBe("Topilmadi (404)");
 
     expect(
+      getApiErrorMessage(makeAxiosError(404, { message: "Admin not found" }), "Fallback")
+    ).toBe("Admin topilmadi.");
+
+    expect(
+      getApiErrorMessage(
+        makeAxiosError(404, { message: "Admin not found" }),
+        "Fallback",
+        { notFoundMessage: "Maxsus 404 xabari" }
+      )
+    ).toBe("Maxsus 404 xabari");
+
+    expect(
       getApiErrorMessage(makeAxiosError(409, { message: "Resource already exists" }), "Fallback")
     ).toBe("Bunday ma'lumot allaqachon mavjud.");
+
+    expect(
+      getApiErrorMessage(makeAxiosError(409, { message: "Email already exists" }), "Fallback")
+    ).toBe("Bunday elektron pochta allaqachon mavjud.");
+
+    expect(
+      getApiErrorMessage(makeAxiosError(409, { message: "email already exists." }), "Fallback")
+    ).toBe("Bunday elektron pochta allaqachon mavjud.");
 
     expect(getApiErrorMessage(makeAxiosError(429), "Fallback")).toContain("Juda ko'p urinish");
   });
