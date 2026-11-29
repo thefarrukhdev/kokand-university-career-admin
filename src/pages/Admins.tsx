@@ -307,6 +307,7 @@ export default function Admins() {
                 <Input
                   id="password"
                   type="password"
+                  autoComplete="new-password"
                   maxLength={128}
                   {...register("password")}
                   className="min-h-[40px] text-sm"

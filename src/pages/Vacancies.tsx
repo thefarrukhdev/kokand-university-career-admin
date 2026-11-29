@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
@@ -86,7 +84,7 @@ const vacancySchema = z.object({
   requirement: z
     .string()
     .trim()
-    .max(255, "Talablar 255 belgidan oshmasligi kerak")
+    .max(2000, "Talablar 2000 belgidan oshmasligi kerak")
     .optional(),
 });
 
@@ -663,7 +661,7 @@ export default function Vacancies() {
               </Label>
               <Input
                 id="requirement"
-                maxLength={255}
+                maxLength={2000}
                 placeholder="Masalan: Oliy ma'lumot, Ingliz tili B2+"
                 {...register("requirement")}
               />
