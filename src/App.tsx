@@ -12,7 +12,15 @@ import Admins from "./pages/Admins";
 import Login from "./pages/Login";
 import NotFound from "./pages/NotFound";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      // axiosInstance already performs cold-start retries (initial + 2 attempts)
+      retry: false,
+      refetchOnWindowFocus: false,
+    },
+  },
+});
 
 function LoginRedirect() {
   const { isAuthenticated, isLoading } = useAuth();

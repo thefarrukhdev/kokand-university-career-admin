@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -30,10 +30,22 @@ type LoginFormData = z.infer<typeof loginSchema>;
 
 export default function Login() {
   const [isLoading, setIsLoading] = useState(false);
+  const [isWakingUp, setIsWakingUp] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const { login } = useAuth();
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (!isLoading) {
+      setIsWakingUp(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      setIsWakingUp(true);
+    }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [isLoading]);
 
   const {
     register,
@@ -189,6 +201,16 @@ export default function Login() {
                 "Tizimga kirish"
               )}
             </Button>
+
+            {isWakingUp && (
+              <p
+                role="status"
+                aria-live="polite"
+                className="text-[11px] text-center text-muted-foreground animate-pulse"
+              >
+                Server uyqu holatidan uyg'onmoqda, iltimos bir necha soniya kuting...
+              </p>
+            )}
           </form>
 
           {/* Bottom Security Assurance */}

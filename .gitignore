@@ -10,9 +10,11 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+coverage
 *.local
 .env
 .env.*
+.env*
 !.env.example
 
 # Editor directories and files
@@ -27,4 +29,7 @@ dist-ssr
 *.sw?
 .vercel
 .wrangler
-.env*
+
+# Unignore source lib directory (overrides global ~/.gitignore_global lib/ pattern)
+!src/lib/
+!src/lib/**

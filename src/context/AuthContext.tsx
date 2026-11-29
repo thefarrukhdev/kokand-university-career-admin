@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
-import axios from "axios";
-import { API_BASE_URL } from "@/services/axiosInstance";
+import axiosInstance from "@/services/axiosInstance";
 
 export type UserRole = "admin" | "super_admin";
 
@@ -136,7 +135,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   }, [logout]);
 
   const login = async (email: string, password: string) => {
-    const response = await axios.post(`${API_BASE_URL}/auth/login/admin`, {
+    const response = await axiosInstance.post("/auth/login/admin", {
       email: email.trim(),
       password,
     });

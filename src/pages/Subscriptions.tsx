@@ -171,6 +171,11 @@ export default function Subscriptions() {
     }
   };
 
+  const hasLegacyResumeColumn = useMemo(
+    () => subscriptions.some((sub) => Boolean(sub.resume_file)),
+    [subscriptions]
+  );
+
   const filteredSubscriptions = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
     if (!q) return subscriptions;
@@ -223,13 +228,17 @@ export default function Subscriptions() {
       return;
     }
 
+    const hasAnyEmail = filteredSubscriptions.some((sub) => Boolean(sub.email));
+    const hasAnyAge = filteredSubscriptions.some((sub) => Boolean(sub.age));
+    const hasAnyGender = filteredSubscriptions.some((sub) => Boolean(sub.gender));
+
     const headers = [
       "#",
       "Ism-familiya",
       "Telefon raqami",
-      "Elektron pochta",
-      "Yoshi",
-      "Jinsi",
+      ...(hasAnyEmail ? ["Elektron pochta"] : []),
+      ...(hasAnyAge ? ["Yoshi"] : []),
+      ...(hasAnyGender ? ["Jinsi"] : []),
       "Yo'nalishi",
       "Vakansiya",
       "Sana",
@@ -244,9 +253,9 @@ export default function Subscriptions() {
         idx + 1,
         sub.fullName || "—",
         sub.phone || "—",
-        sub.email || "—",
-        sub.age || "—",
-        formatGender(sub.gender),
+        ...(hasAnyEmail ? [sub.email || "—"] : []),
+        ...(hasAnyAge ? [sub.age || "—"] : []),
+        ...(hasAnyGender ? [formatGender(sub.gender)] : []),
         sub.major || "—",
         vacTitle,
         date,
@@ -355,7 +364,7 @@ export default function Subscriptions() {
                       <TableHead>Aloqa</TableHead>
                       <TableHead>Yo'nalishi</TableHead>
                       <TableHead>Topshirgan vakansiyasi</TableHead>
-                      <TableHead>Rezyume</TableHead>
+                      {hasLegacyResumeColumn && <TableHead>Rezyume</TableHead>}
                       <TableHead>Sana</TableHead>
                       <TableHead className="w-24 text-right">Amallar</TableHead>
                     </TableRow>
@@ -368,7 +377,7 @@ export default function Subscriptions() {
                         vacanciesMap,
                         deletedVacanciesMap
                       );
-                      const rowKey = sub.id || sub.resume_file || String(index);
+                      const rowKey = sub.id || `${sub.phone}-${sub.created_at || index}`;
                       const isDownloading = downloadingKey === (sub.id || sub.resume_file);
                       const metaParts = [
                         sub.age ? `${sub.age} yosh` : null,
@@ -419,28 +428,30 @@ export default function Subscriptions() {
                           <TableCell className="text-muted-foreground">
                             {vacTitle}
                           </TableCell>
-                          <TableCell>
-                            {sub.resume_file ? (
-                              <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={Boolean(downloadingKey)}
-                                onClick={() => void handleDownloadResume(sub)}
-                                className="h-8 px-2.5 gap-1.5 text-xs"
-                                aria-label={`${sub.fullName} rezyumesini yuklab olish`}
-                              >
-                                {isDownloading ? (
-                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                                ) : (
-                                  <FileDown className="w-3.5 h-3.5 text-primary" />
-                                )}
-                                <span>PDF</span>
-                              </Button>
-                            ) : (
-                              <span className="text-xs text-muted-foreground">—</span>
-                            )}
-                          </TableCell>
+                          {hasLegacyResumeColumn && (
+                            <TableCell>
+                              {sub.resume_file ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={Boolean(downloadingKey)}
+                                  onClick={() => void handleDownloadResume(sub)}
+                                  className="h-8 px-2.5 gap-1.5 text-xs"
+                                  aria-label={`${sub.fullName} rezyumesini yuklab olish`}
+                                >
+                                  {isDownloading ? (
+                                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  ) : (
+                                    <FileDown className="w-3.5 h-3.5 text-primary" />
+                                  )}
+                                  <span>PDF</span>
+                                </Button>
+                              ) : (
+                                <span className="text-xs text-muted-foreground">—</span>
+                              )}
+                            </TableCell>
+                          )}
                           <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                             {sub.created_at
                               ? new Date(sub.created_at).toLocaleDateString("uz-UZ", {
@@ -549,31 +560,33 @@ export default function Subscriptions() {
                     {detailTarget.phone || "—"}
                   </a>
                 </div>
-                <div>
-                  <span className="text-muted-foreground block">Elektron pochta</span>
-                  {detailTarget.email ? (
+                {detailTarget.email && (
+                  <div>
+                    <span className="text-muted-foreground block">Elektron pochta</span>
                     <a
                       href={`mailto:${detailTarget.email}`}
                       className="font-medium text-foreground hover:text-primary break-all"
                     >
                       {detailTarget.email}
                     </a>
-                  ) : (
-                    <span className="font-medium text-foreground">—</span>
-                  )}
-                </div>
-                <div>
-                  <span className="text-muted-foreground block">Yoshi</span>
-                  <span className="font-medium text-foreground">
-                    {detailTarget.age || "—"}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-muted-foreground block">Jinsi</span>
-                  <span className="font-medium text-foreground">
-                    {formatGender(detailTarget.gender)}
-                  </span>
-                </div>
+                  </div>
+                )}
+                {detailTarget.age && (
+                  <div>
+                    <span className="text-muted-foreground block">Yoshi</span>
+                    <span className="font-medium text-foreground">
+                      {detailTarget.age}
+                    </span>
+                  </div>
+                )}
+                {detailTarget.gender && (
+                  <div>
+                    <span className="text-muted-foreground block">Jinsi</span>
+                    <span className="font-medium text-foreground">
+                      {formatGender(detailTarget.gender)}
+                    </span>
+                  </div>
+                )}
                 <div>
                   <span className="text-muted-foreground block">Yo'nalishi</span>
                   <span className="font-medium text-foreground">

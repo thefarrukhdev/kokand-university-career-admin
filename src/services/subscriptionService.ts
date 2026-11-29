@@ -1,3 +1,4 @@
+import axios from 'axios';
 import axiosInstance from './axiosInstance';
 import { triggerBlobDownload } from '@/lib/download';
 
@@ -99,15 +100,30 @@ export const subscriptionService = {
     if (!cleanName) {
       throw new Error("Rezyume fayli nomi topilmadi");
     }
-    const response = await axiosInstance.get<Blob>(
-      `/files/${encodeURIComponent(cleanName)}`,
-      { responseType: 'blob' }
-    );
-    const blob =
-      response.data instanceof Blob
-        ? response.data
-        : new Blob([response.data], { type: 'application/pdf' });
-    triggerBlobDownload(blob, cleanName);
+    try {
+      const response = await axiosInstance.get<Blob>(
+        `/files/${encodeURIComponent(cleanName)}`,
+        { responseType: 'blob' }
+      );
+      const blob =
+        response.data instanceof Blob
+          ? response.data
+          : new Blob([response.data], { type: 'application/pdf' });
+      triggerBlobDownload(blob, cleanName);
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+        try {
+          const text = await error.response.data.text();
+          const parsed: unknown = JSON.parse(text);
+          if (parsed && typeof parsed === 'object') {
+            error.response.data = parsed;
+          }
+        } catch {
+          // Leave Blob data intact if response is not JSON
+        }
+      }
+      throw error;
+    }
   },
 
   async deleteSubscription(id: string): Promise<{ message: string }> {
